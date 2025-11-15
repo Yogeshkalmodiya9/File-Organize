@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>File Organizer — Single File</title>
+
+  <!-- ======= CSS (inline) ======= -->
+  <style>
+    :root{
+      --bg:#f5f7fb;
+      --card:#fff;
+      --accent:#3b82f6;
+      --muted:#666;
+      font-family: "Inter", "Segoe UI", Roboto, Arial, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      padding:28px;
+      background:var(--bg);
+      color:#222;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      min-height:100vh;
+    }
+
+    header{
+      text-align:center;
+      margin-bottom:18px;
+    }
+    h1{margin:6px 0;font-size:1.6rem}
+    p.lead{margin:0;color:var(--muted)}
+
+    .app {
+      width:100%;
+      max-width:960px;
+      display:grid;
+      grid-template-columns: 1fr 360px;
+      gap:20px;
+      align-items:start;
+    }
+
+    /* Left: File area */
+    .panel {
+      background:var(--card);
+      padding:18px;
+      border-radius:12px;
+      box-shadow: 0 6px 18px rgba(20,30,60,0.06);
+    }
+
+    .dropzone{
+      border:3px dashed rgba(60,90,160,0.08);
+      border-radius:10px;
+      padding:30px;
+      display:flex;
+      gap:16px;
+      flex-direction:column;
+      align-items:center;
+      justify-content:center;
+      min-height:200px;
+      transition:background .15s, border-color .15s;
+      background:linear-gradient(180deg, rgba(255,255,255,0.6), rgba(255,255,255,0));
+    }
+    .dropzone.dragover{
+      border-color:var(--accent);
+      background:rgba(59,130,246,0.04);
+    }
+    .controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+    button, .btn {
+      background:var(--accent);
+      color:#fff;
+      border:0;
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .btn.secondary{
+      background:#e6eefc;
+      color:var(--accent);
+      font-weight:600;
+    }
+
+    input[type=file]{display:none}
+
+    /* Right: categories */
+    .sidebar{
+      position:relative;
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+    }
+    .category {
+      padding:12px;
+      border-radius:10px;
+      background:linear-gradient(180deg,#ffffff,#fbfdff);
+      box-shadow:0 4px 12px rgba(20,30,60,0.04);
+    }
+    .category h3{margin:0 0 8px 0;font-size:1rem}
+    .file-list{max-height:260px;overflow:auto;padding:6px 0}
+    .file-item{padding:6px 8px;border-radius:6px;margin-bottom:6px;background:#f7f9ff;font-size:.92rem;display:flex;justify-content:space-between;align-items:center}
+    .muted{color:var(--muted);font-size:.9rem}
+
+    footer{margin-top:18px;color:var(--muted);font-size:.9rem;text-align:center;width:100%}
+
+    @media (max-width:900px){
+      .app{grid-template-columns:1fr; padding:0 12px}
+      .sidebar{order:2}
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>File Organizer (Single-file)</h1>
+    <p class="lead">Files ko drag & drop ya file-select karke categories mein dekho. (Browser file system ko directly change nahi kar sakta.)</p>
+  </header>
+
+  <main class="app">
+    <!-- LEFT: dropzone + actions -->
+    <section class="panel">
+      <div id="dropzone" class="dropzone">
+        <div style="text-align:center">
+          <strong>Yahan files drag & drop karo</strong>
+          <div class="muted" style="margin-top:8px">Ya button se select karo — multiple files supported</div>
+        </div>
+
+        <div class="controls">
+          <label class="btn" for="fileInput">Select Files</label>
+          <button class="btn secondary" id="clearBtn">Clear</button>
+          <button class="btn" id="organizeBtn">Organize (Show)</button>
+        </div>
+
+        <input id="fileInput" type="file" multiple />
+        <div id="status" class="muted" style="margin-top:8px"></div>
+      </div>
+
+      <div style="margin-top:14px" id="sampleNote" class="muted">
+        Note: Browser ke andar hum files ko categorize aur ZIP bana ke download kar sakte hain, lekin original system folders ko browser seedha move nahi kar sakta.
+      </div>
+    </section>
+
+    <!-- RIGHT: categories -->
+    <aside class="sidebar">
+      <div class="category">
+        <h3>Categories</h3>
+        <div class="muted">Files will be grouped by extension</div>
+        <div style="margin-top:10px" id="summary" class="muted">Koi file select nahi hui.</div>
+      </div>
+
+      <div class="category">
+        <h3>Organized View</h3>
+        <div id="resultContainer" class="file-list">
+          <!-- Filled by JS -->
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:8px;justify-content:flex-end">
+          <button id="downloadZipBtn" class="btn">Download ZIP</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    Built for Yogesh — Single HTML with CSS & JS combined.
+  </footer>
+
+  <!-- ======= JavaScript (inline) ======= -->
+  <script>
+    // ===== File type categories =====
+    const CATEGORIES = {
+      "Images": ['.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.svg'],
+      "Videos": ['.mp4', '.mkv', '.flv', '.avi', '.mov', '.webm'],
+      "Documents": ['.pdf', '.doc', '.docx', '.txt', '.xls', '.xlsx', '.ppt', '.pptx', '.odt'],
+      "Audio": ['.mp3', '.wav', '.aac', '.ogg', '.m4a'],
+      "Compressed": ['.zip', '.rar', '.7z', '.tar', '.gz'],
+      "Code": ['.py', '.js', '.java', '.cpp', '.c', '.html', '.css', '.json', '.rs', '.go', '.php'],
+      "Others": []
+    };
+
+    // ===== Helpers =====
+    const $ = id => document.getElementById(id);
+
+    let filesList = []; // Array of File objects selected by user
+
+    // Dropzone handling
+    const dropzone = $('dropzone');
+    const fileInput = $('fileInput');
+    const status = $('status');
+    const resultContainer = $('resultContainer');
+    const summary = $('summary');
+    const downloadZipBtn = $('downloadZipBtn');
+
+    function extOf(name){
+      const i = name.lastIndexOf('.');
+      return i === -1 ? '' : name.slice(i).toLowerCase();
+    }
+
+    function categorizeFiles(fileArray){
+      const res = {};
+      // init
+      Object.keys(CATEGORIES).forEach(k => res[k] = []);
+      // categorize
+      for(const f of fileArray){
+        const e = extOf(f.name);
+        let placed = false;
+        for(const cat of Object.keys(CATEGORIES)){
+          if(CATEGORIES[cat].includes(e)){
+            res[cat].push(f);
+            placed = true;
+            break;
+          }
+        }
+        if(!placed) res["Others"].push(f);
+      }
+      return res;
+    }
+
+    // Display
+    function displayResult(grouped){
+      resultContainer.innerHTML = '';
+      let total = 0;
+      for(const cat of Object.keys(grouped)){
+        if(grouped[cat].length === 0) continue;
+        total += grouped[cat].length;
+
+        const catDiv = document.createElement('div');
+        catDiv.style.marginBottom = '10px';
+
+        const title = document.createElement('strong');
+        title.textContent = cat + " (" + grouped[cat].length + ")";
+        title.style.display = 'block';
+        title.style.marginBottom = '6px';
+        catDiv.appendChild(title);
+
+        for(const f of grouped[cat]){
+          const item = document.createElement('div');
+          item.className = 'file-item';
+          item.innerHTML = '<span style="max-width:75%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + f.name + '</span>' +
+                           '<span class="muted" style="font-size:.82rem;margin-left:8px;">' + (f.size ? formatBytes(f.size) : '') + '</span>';
+          catDiv.appendChild(item);
+        }
+
+        resultContainer.appendChild(catDiv);
+      }
+
+      summary.textContent = total ? total + " files selected and organized into " + Object.keys(grouped).filter(k=>grouped[k].length>0).length + " categories." : "Koi file select nahi hui.";
+      if(total === 0){
+        resultContainer.innerHTML = '<div class="muted">No files to show.</div>';
+      }
+    }
+
+    function formatBytes(bytes){
+      if(bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B','KB','MB','GB','TB'];
+      const i = Math.floor(Math.log(bytes)/Math.log(k));
+      return parseFloat((bytes / Math.pow(k,i)).toFixed(2)) + ' ' + sizes[i];
+    }
+
+    // Drag & Drop events
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropzone.classList.add('dragover');
+    });
+    dropzone.addEventListener('dragleave', (e) => {
+      dropzone.classList.remove('dragover');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      const dt = e.dataTransfer;
+      if(dt && dt.files && dt.files.length){
+        addFiles(dt.files);
+      }
+    });
+
+    // File input change
+    fileInput.addEventListener('change', (e) => {
+      if(e.target.files && e.target.files.length){
+        addFiles(e.target.files);
+      }
+    });
+
+    // Add files to internal list (avoid duplicates by name+size)
+    function addFiles(fileListObj){
+      const arr = Array.from(fileListObj);
+      let added = 0;
+      for(const f of arr){
+        if(!filesList.some(x => x.name === f.name && x.size === f.size && x.lastModified === f.lastModified)){
+          filesList.push(f);
+          added++;
+        }
+      }
+      status.textContent = (filesList.length) ? filesList.length + " files ready." : "No files selected.";
+      if(added) updateView();
+    }
+
+    // Buttons
+    $('clearBtn').addEventListener('click', () => {
+      filesList = [];
+      fileInput.value = '';
+      status.textContent = '';
+      resultContainer.innerHTML = '';
+      summary.textContent = 'Koi file select nahi hui.';
+    });
+
+    $('organizeBtn').addEventListener('click', () => {
+      updateView();
+    });
+
+    function updateView(){
+      const grouped = categorizeFiles(filesList);
+      displayResult(grouped);
+    }
+
+    // ===== Create ZIP and download (client-side) =====
+    // Minimal implementation using JSZip if available, but we will implement a fallback: if JSZip not present, we create a simple Blob for text files only.
+    // Since we can't import external libs in-file reliably, we'll attempt a basic zip using the CompressionStream API if supported (modern browsers).
+    downloadZipBtn.addEventListener('click', async () => {
+      if(filesList.length === 0){
+        alert('Koi file select nahi hui.');
+        return;
+      }
+
+      // Try using CompressionStream (for .zip) — not supported in all browsers.
+      if(window.CompressionStream){
+        try {
+          const zipName = 'organized_files.zip';
+          // We'll create a simple zip-like blob by adding each file as-is under folder names by category.
+          // Proper zip file creation is complex; CompressionStream can create deflate streams but not full zip container.
+          // So we'll instead create a non-zipped folder structure as a single combined blob (fallback).
+          alert('Your browser supports CompressionStream but full ZIP creation in-browser is complex. As a simpler option, files will be downloaded individually in most browsers. If you need a true ZIP, use the desktop app or allow full backend support.');
+          // As a practical option: trigger download of each file (browser will prompt for each).
+          filesList.forEach(f => downloadFileObject(f, f.name));
+        } catch(err){
+          console.error(err);
+          fallbackMultipleDownload();
+        }
+      } else {
+        // Browser doesn't support advanced APIs → trigger individual downloads (fallback)
+        fallbackMultipleDownload();
+      }
+    });
+
+    function fallbackMultipleDownload(){
+      const confirmMsg = 'Browser limitations ke karan main files ko ek-zip me pack nahi kar pa rahi hoon. Main har file ka separate download start kar dungi — continue?';
+      if(!confirm(confirmMsg)) return;
+      for(const f of filesList){
+        downloadFileObject(f, f.name);
+      }
+    }
+
+    // Download helper
+    function downloadFileObject(fileObj, filename){
+      const url = URL.createObjectURL(fileObj);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    }
+
+    // Initialize empty view
+    resultContainer.innerHTML = '<div class="muted">No files to show.</div>';
+    summary.textContent = 'Koi file select nahi hui.';
+  </script>
+</body>
+</html>
